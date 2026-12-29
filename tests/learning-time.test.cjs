@@ -2,6 +2,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { dayKey, creditedSeconds, splitDays } = require('../pb_hooks/lib/learning_time.js');
 
+// PocketBase may round the same millisecond duration one floating-point step
+// differently when summing daily records. Never accept a missing millisecond.
+function assertRecordedSeconds(actual, expected) {
+  assert.ok(Number.isFinite(actual) && Number.isFinite(expected));
+  assert.ok(Math.abs(actual - expected) <= Number.EPSILON * Math.abs(expected),
+    `Expected ${expected} seconds, received ${actual}`);
+}
+
+test('learning time accepts floating point noise but rejects a millisecond change', () => {
+  assertRecordedSeconds(1.1030000000000002, 1.103);
+  for (const value of [1.102, 1.104, 0, '1.103', NaN]) {
+    assert.throws(() => assertRecordedSeconds(value, 1.103));
+  }
+});
+
 test('server caps credit, ignores stale timers, and prevents overlapping device time', () => {
   assert.equal(creditedSeconds(15, 60000, 45000, 45000), 15);
   assert.equal(creditedSeconds(15, 60000, 45000, 55000), 5);
@@ -125,8 +140,8 @@ test('real PocketBase migration, ownership, deduplication and admin totals', { s
     assert.equal((await api('learning-time/pulse', tokens[0], 'POST', otherDevice)).data.seconds, 0);
     assert.equal((await api('learning-time/summary', tokens[1])).data.rows.length, 0);
     const own = await api('learning-time/summary', tokens[0]);
-    assert.equal(own.data.rows.length, 1); assert.equal(own.data.rows[0].seconds, recorded);
-    assert.equal((await api('learning-time/summary?all=1', tokens[2])).data.rows.find(r => r.user === users[0].id).seconds, recorded);
+    assert.equal(own.data.rows.length, 1); assertRecordedSeconds(own.data.rows[0].seconds, recorded);
+    assertRecordedSeconds((await api('learning-time/summary?all=1', tokens[2])).data.rows.find(r => r.user === users[0].id).seconds, recorded);
     const privateRows = await api('collections/learning_clock/records', tokens[0]);
     assert.ok(privateRows.status === 403 || privateRows.data.items.length === 0);
     const activity = await api('collections/learning_activity/records', tokens[0], 'POST', { user: users[0].id, exam: 'dp700', activity: 'Practice', last_seen: new Date().toISOString() });
