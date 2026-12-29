@@ -48,3 +48,4 @@ jobs:
           done
           docker exec learning-time-test pocketbase superuser upsert test-admin@example.invalid 'Local-test-only-2398!' --dir=/app/pb_data
           PB_TEST_URL=http://127.0.0.1:8098 node --test tests/learning-time.test.cjs
+# Nulmeting voor de CI-vergelijking.
